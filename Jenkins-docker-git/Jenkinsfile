@@ -1,0 +1,22 @@
+pipeline {
+    agent any
+    
+    stages {
+        stage('UsernameAndPassword') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'my-credentials', usernameVariable: 'USERNAME', passwordVariable: 'PASSWORD')]) {
+                    echo "Username: ${USERNAME}"
+                    echo "Password: ${PASSWORD}"
+                }
+            }
+        }
+        stage('Secret') {
+            steps {
+                withCredentials([string(credentialsId: 'my-secret', variable: 'MY_SECRET')]) {
+                    echo "Secret : ${MY_SECRET}"
+                    // Use the secret in your pipeline steps here
+                }
+            }
+        }
+    }
+}
