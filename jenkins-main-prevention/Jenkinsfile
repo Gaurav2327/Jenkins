@@ -27,6 +27,7 @@ pipeline {
 
         stage('Build JAR') {
             steps {
+                echo "Building Java project..."
                 bat 'mvn clean package'
             }
         }
@@ -47,8 +48,8 @@ pipeline {
             steps {
                 echo "Running container in environment: ${params.ENVIRONMENT}"
                 bat """
-                docker stop gdcon-${params.ENVIRONMENT} || echo "Container not running"
-                docker rm gdcon-${params.ENVIRONMENT} || echo "Container does not exist"
+                docker stop gdcon-${params.ENVIRONMENT} || echo Container not running
+                docker rm gdcon-${params.ENVIRONMENT} || echo Container does not exist
                 docker run -d --name gdcon-${params.ENVIRONMENT} gdimg-${params.ENVIRONMENT}:latest
                 """
             }
@@ -57,21 +58,20 @@ pipeline {
 
     post {
         always {
-            echo 'Cleaning workspace, containers, and dangling images...'
+            echo 'Cleaning up workspace, containers, and dangling images...'
 
-            bat '''
-            docker stop hello-gaurav-sandbox || echo "Sandbox container not running"
-            docker rm hello-gaurav-sandbox || echo "Sandbox container does not exist"
-            docker stop hello-gaurav-qa || echo "QA container not running"
-            docker rm hello-gaurav-qa || echo "QA container does not exist"
+            bat """
+            REM Stop & remove environment containers safely
+            docker stop gdcon-sandbox || echo Sandbox container not running
+            docker rm gdcon-sandbox || echo Sandbox container does not exist
+            docker stop gdcon-qa || echo QA container not running
+            docker rm gdcon-qa || echo QA container does not exist
 
-            REM Delete dangling images safely
-            for /f "tokens=*" %%i in ('docker images -f "dangling=true" -q 2^>nul') do (
-                echo Removing dangling image %%i
-                docker rmi -f %%i
-            )
-            '''
+            REM Remove dangling images safely
+            docker system prune -f || echo No dangling images to remove
+            """
 
+            echo 'Cleaning Jenkins workspace...'
             deleteDir()
         }
     }
