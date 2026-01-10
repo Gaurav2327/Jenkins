@@ -26,9 +26,9 @@ pipeline {
     }
 
     stage('Run Container') {
-      when {
-        branch 'main'
-      }
+      //when {
+      //  branch 'main'
+      //}
       steps {
         bat '''
           docker rm -f hello-gaurav || true
@@ -37,24 +37,4 @@ pipeline {
       }
     }
   }
-
-  post {
-        always {
-          echo 'Cleaning up workspace, containers, and dangling images...'
-
-                  // Stop & remove container if exists
-          bat '''
-          docker stop hello-gaurav || echo "Container not running"
-          docker rm hello-gaurav || echo "Container does not exist"
-          '''
-
-          // Remove dangling images (untagged)
-          bat '''
-          for /f "tokens=*" %%i in ('docker images -f "dangling=true" -q') do docker rmi -f %%i
-          '''
-
-          // Optional: Clean Jenkins workspace
-          deleteDir()
-        }
-      }
 }
