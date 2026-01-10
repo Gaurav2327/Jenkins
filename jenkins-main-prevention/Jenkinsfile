@@ -59,17 +59,18 @@ pipeline {
         always {
             echo 'Cleaning workspace, containers, and dangling images...'
 
-            bat """
-            docker stop gdcon-sandbox || echo "Sandbox container not running"
-            docker rm gdcon-sandbox || echo "Sandbox container does not exist"
-            docker stop gdcon-qa || echo "QA container not running"
-            docker rm gdcon-qa || echo "QA container does not exist"
-            """
+            bat '''
+            docker stop hello-gaurav-sandbox || echo "Sandbox container not running"
+            docker rm hello-gaurav-sandbox || echo "Sandbox container does not exist"
+            docker stop hello-gaurav-qa || echo "QA container not running"
+            docker rm hello-gaurav-qa || echo "QA container does not exist"
 
-            // Remove dangling images
-            bat """
-            for /f "tokens=*" %%i in ('docker images -f "dangling=true" -q') do docker rmi -f %%i
-            """
+            REM Delete dangling images safely
+            for /f "tokens=*" %%i in ('docker images -f "dangling=true" -q 2^>nul') do (
+                echo Removing dangling image %%i
+                docker rmi -f %%i
+            )
+            '''
 
             deleteDir()
         }
