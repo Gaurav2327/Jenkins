@@ -1,0 +1,40 @@
+pipeline {
+  agent any
+
+  options {
+    skipDefaultCheckout()
+  }
+
+  stages {
+
+    stage('Checkout') {
+      steps {
+        checkout scm
+      }
+    }
+
+    stage('Build') {
+      steps {
+        sh 'mvn clean package'
+      }
+    }
+
+    stage('Docker Build') {
+      steps {
+        sh 'docker build -t hello-gaurav:${BUILD_NUMBER} .'
+      }
+    }
+
+    stage('Run Container (MAIN ONLY)') {
+      when {
+        branch 'main'
+      }
+      steps {
+        sh '''
+          docker rm -f hello-gaurav || true
+          docker run -d --name hello-gaurav hello-gaurav:${BUILD_NUMBER}
+        '''
+      }
+    }
+  }
+}
