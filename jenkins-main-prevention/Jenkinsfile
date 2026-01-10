@@ -78,13 +78,21 @@ pipeline {
 
     post {
         always {
-            echo 'Cleaning workspace and docker leftovers...'
-
-            bat """
-            docker system prune -f || echo Nothing to clean
-            """
-
+            echo 'Cleaning Jenkins workspace...'
             deleteDir()
+        }
+
+        success {
+            script {
+                if (env.BRANCH_NAME == 'main') {
+                    echo 'Running Docker cleanup on main branch only'
+                    bat '''
+                    docker system prune -f || exit /b 0
+                    '''
+                } else {
+                    echo 'Skipping Docker prune on PR branches'
+                }
+            }
         }
     }
 }
