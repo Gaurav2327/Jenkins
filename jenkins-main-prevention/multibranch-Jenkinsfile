@@ -6,18 +6,16 @@ pipeline {
     }
 
     parameters {
+        choice(
+            name: 'ENVIRONMENT',
+            choices: ['sandbox', 'qa'],
+            description: 'Select the environment to deploy'
+        )
         booleanParam(
             name: 'DRY_RUN',
             defaultValue: true,
             description: 'If true, only build Docker image, do not run container'
         )
-    }
-
-    environment {
-        // Map branch to environment automatically
-        DEPLOY_ENV = "${env.BRANCH_NAME == 'main' ? 'prod' : (env.BRANCH_NAME == 'develop' ? 'qa' : 'sandbox')}"
-        IMAGE_NAME = "gdimg-${DEPLOY_ENV}:latest"
-        CONTAINER_NAME = "gdcon-${DEPLOY_ENV}"
     }
 
     stages {
@@ -29,49 +27,30 @@ pipeline {
 
         stage('Build JAR') {
             steps {
-                echo "Building Java project for branch: ${env.BRANCH_NAME}"
+                echo "Building Java project..."
                 bat 'mvn clean package'
             }
         }
 
         stage('Docker Build') {
             steps {
-                echo "Building Docker image for environment: ${env.DEPLOY_ENV}"
+                echo "Building Docker image for environment: ${params.ENVIRONMENT}"
                 bat """
-                docker build -t ${env.IMAGE_NAME} .
+                docker build -t gdimg-${params.ENVIRONMENT}:latest .
                 """
-            }
-        }
-
-        stage('Approval for Main') {
-            when {
-                allOf {
-                    expression { env.BRANCH_NAME == 'main' }
-                    expression { return !params.DRY_RUN }
-                }
-            }
-            steps {
-                input message: "Deploy to production?", ok: "Yes, Deploy"
             }
         }
 
         stage('Run Container') {
             when {
-                allOf {
-                    expression { return !params.DRY_RUN } // Only run if not dry run
-                    anyOf {
-                        branch 'main'
-                        branch 'develop'
-                        expression { env.BRANCH_NAME.startsWith("feature/") }
-                    }
-                }
+                expression { return !params.DRY_RUN } // Only run if not dry run
             }
             steps {
-                echo "Running container in environment: ${env.DEPLOY_ENV}"
+                echo "Running container in environment: ${params.ENVIRONMENT}"
                 bat """
-                docker stop ${env.CONTAINER_NAME} || echo Container not running
-                docker rm ${env.CONTAINER_NAME} || echo Container does not exist
-                docker run -d --name ${env.CONTAINER_NAME} ${env.IMAGE_NAME}
+                docker stop gdcon-${params.ENVIRONMENT} || echo Container not running
+                docker rm gdcon-${params.ENVIRONMENT} || echo Container does not exist
+                docker run  --name gdcon-${params.ENVIRONMENT} gdimg-${params.ENVIRONMENT}:latest
                 """
             }
         }
@@ -79,16 +58,14 @@ pipeline {
 
     post {
         always {
-            echo 'Cleaning workspace, containers, and dangling images...'
+            echo 'Cleaning up workspace, containers, and dangling images...'
 
             bat """
-            REM Stop & remove containers safely
+            REM Stop & remove environment containers safely
             docker stop gdcon-sandbox || echo Sandbox container not running
             docker rm gdcon-sandbox || echo Sandbox container does not exist
             docker stop gdcon-qa || echo QA container not running
             docker rm gdcon-qa || echo QA container does not exist
-            docker stop gdcon-prod || echo Prod container not running
-            docker rm gdcon-prod || echo Prod container does not exist
 
             REM Remove dangling images safely
             docker system prune -f || echo No dangling images to remove
