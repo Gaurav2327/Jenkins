@@ -1,40 +1,78 @@
 pipeline {
-  agent any
+    agent any
 
-  options {
-    skipDefaultCheckout()
-  }
-
-  stages {
-
-    stage('Checkout') {
-      steps {
-        checkout scm
-      }
+    options {
+        skipDefaultCheckout()
     }
 
-    stage('Build') {
-      steps {
-        bat 'mvn clean package'
-      }
+    parameters {
+        choice(
+            name: 'ENVIRONMENT',
+            choices: ['sandbox', 'qa'],
+            description: 'Select the environment to deploy'
+        )
+        booleanParam(
+            name: 'DRY_RUN',
+            defaultValue: true,
+            description: 'If true, only build Docker image, do not run container'
+        )
     }
 
-    stage('Docker Build') {
-      steps {
-        bat 'docker build -t hello-gaurav:${BUILD_NUMBER} .'
-      }
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build JAR') {
+            steps {
+                echo "Building Java project..."
+                bat 'mvn clean package'
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                echo "Building Docker image for environment: ${params.ENVIRONMENT}"
+                bat """
+                docker build -t gdimg-${params.ENVIRONMENT}:latest .
+                """
+            }
+        }
+
+        stage('Run Container') {
+            when {
+                expression { return !params.DRY_RUN } // Only run if not dry run
+            }
+            steps {
+                echo "Running container in environment: ${params.ENVIRONMENT}"
+                bat """
+                docker stop gdcon-${params.ENVIRONMENT} || echo Container not running
+                docker rm gdcon-${params.ENVIRONMENT} || echo Container does not exist
+                docker run  --name gdcon-${params.ENVIRONMENT} gdimg-${params.ENVIRONMENT}:latest
+                """
+            }
+        }
     }
 
-    stage('Run Container (MAIN ONLY)') {
-      when {
-        branch 'main'
-      }
-      steps {
-        bat '''
-          docker rm -f hello-gaurav || true
-          docker run -d --name hello-gaurav hello-gaurav:${BUILD_NUMBER}
-        '''
-      }
+    post {
+        always {
+            echo 'Cleaning up workspace, containers, and dangling images...'
+
+            bat """
+            REM Stop & remove environment containers safely
+            docker stop gdcon-sandbox || echo Sandbox container not running
+            docker rm gdcon-sandbox || echo Sandbox container does not exist
+            docker stop gdcon-qa || echo QA container not running
+            docker rm gdcon-qa || echo QA container does not exist
+
+            REM Remove dangling images safely
+            docker system prune -f || echo No dangling images to remove
+            """
+
+            echo 'Cleaning Jenkins workspace...'
+            deleteDir()
+        }
     }
-  }
 }
