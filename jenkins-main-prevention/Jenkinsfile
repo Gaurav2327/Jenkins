@@ -3,6 +3,7 @@ pipeline {
 
     options {
         skipDefaultCheckout()
+        timeout(time: 30, unit: 'MINUTES') // safety
     }
 
     parameters {
@@ -19,6 +20,7 @@ pipeline {
     }
 
     stages {
+
         stage('Checkout') {
             steps {
                 checkout scm
@@ -27,30 +29,48 @@ pipeline {
 
         stage('Build JAR') {
             steps {
-                echo "Building Java project..."
+                echo "Building on branch: ${env.BRANCH_NAME}"
                 bat 'mvn clean package'
             }
         }
 
         stage('Docker Build') {
             steps {
-                echo "Building Docker image for environment: ${params.ENVIRONMENT}"
+                echo "Building Docker image for ${params.ENVIRONMENT}"
                 bat """
                 docker build -t gdimg-${params.ENVIRONMENT}:latest .
                 """
             }
         }
 
-        stage('Run Container') {
+        stage('QA Approval') {
             when {
-                expression { return !params.DRY_RUN } // Only run if not dry run
+                allOf {
+                    branch 'main'
+                    expression { !params.DRY_RUN }
+                    expression { params.ENVIRONMENT == 'qa' }
+                }
             }
             steps {
-                echo "Running container in environment: ${params.ENVIRONMENT}"
+                input message: "Approve deployment to QA?",
+                      ok: "Deploy to QA"
+            }
+        }
+
+        stage('Run Container') {
+            when {
+                allOf {
+                    branch 'main'
+                    expression { !params.DRY_RUN }
+                }
+            }
+            steps {
+                echo "Deploying to ${params.ENVIRONMENT} environment"
+
                 bat """
                 docker stop gdcon-${params.ENVIRONMENT} || echo Container not running
                 docker rm gdcon-${params.ENVIRONMENT} || echo Container does not exist
-                docker run  --name gdcon-${params.ENVIRONMENT} gdimg-${params.ENVIRONMENT}:latest
+                docker run -d --name gdcon-${params.ENVIRONMENT} gdimg-${params.ENVIRONMENT}:latest
                 """
             }
         }
@@ -58,20 +78,12 @@ pipeline {
 
     post {
         always {
-            echo 'Cleaning up workspace, containers, and dangling images...'
+            echo 'Cleaning workspace and docker leftovers...'
 
             bat """
-            REM Stop & remove environment containers safely
-            docker stop gdcon-sandbox || echo Sandbox container not running
-            docker rm gdcon-sandbox || echo Sandbox container does not exist
-            docker stop gdcon-qa || echo QA container not running
-            docker rm gdcon-qa || echo QA container does not exist
-
-            REM Remove dangling images safely
-            docker system prune -f || echo No dangling images to remove
+            docker system prune -f || echo Nothing to clean
             """
 
-            echo 'Cleaning Jenkins workspace...'
             deleteDir()
         }
     }
