@@ -50,7 +50,7 @@ pipeline {
                 bat """
                 docker stop gdcon-${params.ENVIRONMENT} || echo Container not running
                 docker rm gdcon-${params.ENVIRONMENT} || echo Container does not exist
-                docker run -it --name gdcon-${params.ENVIRONMENT} gdimg-${params.ENVIRONMENT}:latest
+                docker run  --name gdcon-${params.ENVIRONMENT} gdimg-${params.ENVIRONMENT}:latest
                 """
             }
         }
